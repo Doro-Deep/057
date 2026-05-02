@@ -2,8 +2,9 @@
 #define BULLET_H
 
 #include <SFML/Graphics.hpp>
+#include "Collision.h"
 
-class Bullet
+class Bullet : public ICollidable
 {
 public:
     enum class Type
@@ -32,6 +33,10 @@ public:
     
     // 游戏区域
     void setGameBounds(float top, float bottom);
+    
+    // ICollidable接口实现
+    sf::FloatRect getCollisionBounds() const override { return getBounds(); }
+    bool isCircular() const override { return false; } // 子弹是矩形
     
 private:
     // 使用形状而不是精灵

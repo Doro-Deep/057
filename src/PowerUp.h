@@ -2,8 +2,9 @@
 #define POWER_UP_H
 
 #include <SFML/Graphics.hpp>
+#include "Collision.h"
 
-class PowerUp
+class PowerUp : public ICollidable
 {
 public:
     enum class Type
@@ -32,6 +33,10 @@ public:
     
     // 游戏区域
     void setGameBounds(float top, float bottom);
+    
+    // ICollidable接口实现
+    sf::FloatRect getCollisionBounds() const override { return getBounds(); }
+    bool isCircular() const override { return true; } // 能量核心是圆形
     
 private:
     // 使用形状而不是精灵

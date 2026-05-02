@@ -3,8 +3,9 @@
 
 #include <SFML/Graphics.hpp>
 #include <vector>
+#include "Collision.h"
 
-class Boss
+class Boss : public ICollidable
 {
 public:
     enum class Phase
@@ -45,6 +46,10 @@ public:
     
     // 游戏区域
     void setGameBounds(float left, float top, float width, float height);
+    
+    // ICollidable接口实现
+    sf::FloatRect getCollisionBounds() const override { return getBounds(); }
+    bool isCircular() const override { return false; } // Boss是三角形，不是圆形
     
 private:
     // 使用形状而不是精灵

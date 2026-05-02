@@ -17,6 +17,7 @@ add_executable(space_shooter
     src/EnemyBullet.cpp
     src/PowerUp.cpp
     src/Boss.cpp
+    src/LevelConfig.cpp
 )
 
 # 链接SFML库

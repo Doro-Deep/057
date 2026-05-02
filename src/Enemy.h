@@ -2,8 +2,9 @@
 #define ENEMY_H
 
 #include <SFML/Graphics.hpp>
+#include "Collision.h"
 
-class Enemy
+class Enemy : public ICollidable
 {
 public:
     enum class Type
@@ -12,7 +13,10 @@ public:
         ASTEROID_MEDIUM,
         ASTEROID_LARGE,
         DRONE,
-        ADVANCED_DRONE
+        ADVANCED_DRONE,
+        SCOUT,      // 快速侦察机
+        HEAVY,      // 重型装甲机
+        SUICIDE     // 自爆机
     };
     
     Enemy(float x, float y, Type type = Type::ASTEROID_SMALL);
@@ -44,6 +48,14 @@ public:
     // 游戏区域
     void setGameBounds(float top, float bottom, float left, float right);
     
+    // 目标位置（用于追踪型敌人）
+    void setTargetPosition(const sf::Vector2f& target) { m_targetPosition = target; }
+    sf::Vector2f getTargetPosition() const { return m_targetPosition; }
+    
+    // ICollidable接口实现
+    sf::FloatRect getCollisionBounds() const override { return getBounds(); }
+    bool isCircular() const override { return m_useCircle; }
+    
 private:
     // 使用形状而不是精灵
     sf::CircleShape m_circleShape;  // 用于陨石
@@ -72,12 +84,18 @@ private:
     float m_leftBound;
     float m_rightBound;
     
+    // 目标位置（用于追踪型敌人）
+    sf::Vector2f m_targetPosition;
+    
     // 初始化
     void initShape();
     void setPropertiesByType();
     
     // 特殊行为
     void updateDroneBehavior(sf::Time deltaTime);
+    void updateScoutBehavior(sf::Time deltaTime);   // 快速侦察机行为
+    void updateHeavyBehavior(sf::Time deltaTime);   // 重型装甲机行为
+    void updateSuicideBehavior(sf::Time deltaTime); // 自爆机行为
 };
 
 #endif // ENEMY_H

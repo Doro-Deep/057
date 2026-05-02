@@ -2,8 +2,9 @@
 #define PLAYER_H
 
 #include <SFML/Graphics.hpp>
+#include "Collision.h"
 
-class Player
+class Player : public ICollidable
 {
 public:
     Player(float width, float height);
@@ -42,6 +43,10 @@ public:
     
     // 游戏区域
     void setGameBounds(float left, float top, float width, float height);
+    
+    // ICollidable接口实现
+    sf::FloatRect getCollisionBounds() const override { return getBounds(); }
+    bool isCircular() const override { return false; } // 玩家飞船是三角形，不是圆形
     
 private:
     // 使用形状而不是精灵

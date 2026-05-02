@@ -21,7 +21,6 @@ Game::Game()
     std::random_device rd;
     m_rng.seed(rd());
     m_xDist = std::uniform_int_distribution<int>(50, m_windowSize.x - 50);
-    m_enemyTypeDist = std::uniform_int_distribution<int>(0, 4);
     
     // 加载字体
     if (!m_font.loadFromFile("C:/Windows/Fonts/arial.ttf"))
@@ -277,13 +276,12 @@ void Game::updatePlaying(sf::Time deltaTime)
         m_player->resetShootTimer();
     }
     
+    // 获取当前关卡配置
+    const LevelData& levelData = m_levelConfig.getLevel(m_level);
+    
     // 更新敌人生成
     m_enemySpawnTimer += deltaSeconds;
-    float spawnInterval = 1.5f - (m_level * 0.1f);
-    if (spawnInterval < 0.5f)
-    {
-        spawnInterval = 0.5f;
-    }
+    float spawnInterval = levelData.enemySpawnInterval;
     
     if (m_enemySpawnTimer >= spawnInterval)
     {
@@ -293,7 +291,7 @@ void Game::updatePlaying(sf::Time deltaTime)
     
     // 更新能量核心生成
     m_powerUpSpawnTimer += deltaSeconds;
-    if (m_powerUpSpawnTimer >= 8.0f)
+    if (m_powerUpSpawnTimer >= levelData.powerUpSpawnInterval)
     {
         spawnPowerUp();
         m_powerUpSpawnTimer = 0.0f;
@@ -318,6 +316,12 @@ void Game::updatePlaying(sf::Time deltaTime)
     // 更新敌人
     for (auto it = m_enemies.begin(); it != m_enemies.end(); )
     {
+        // 为自爆机更新玩家位置
+        if (m_player && (*it)->getType() == Enemy::Type::SUICIDE)
+        {
+            (*it)->setTargetPosition(m_player->getPosition());
+        }
+        
         (*it)->update(deltaTime);
         (*it)->setGameBounds(0, m_windowSize.y, 0, m_windowSize.x);
         
@@ -374,8 +378,9 @@ void Game::updatePlaying(sf::Time deltaTime)
     // 碰撞检测
     checkCollisions();
     
-    // 检查是否进入Boss阶段
-    if (m_enemiesKilled >= m_enemiesToBoss)
+    // 检查是否进入Boss阶段（使用LevelConfig中的配置）
+    const LevelData& levelData = m_levelConfig.getLevel(m_level);
+    if (m_enemiesKilled >= levelData.enemiesToBoss)
     {
         spawnBoss();
         m_currentState = GameState::BOSS_STAGE;
@@ -456,25 +461,26 @@ void Game::updateBossStage(sf::Time deltaTime)
     // 检查Boss是否被击败
     if (m_boss && m_boss->isDefeated())
     {
+        // 获取当前关卡配置
+        const LevelData& levelData = m_levelConfig.getLevel(m_level);
+        
         // 增加分数
         m_score += 500 * m_level;
         
-        // 检查是否还有更多关卡
-        if (m_level < 3)
-        {
-            // 进入下一关
-            m_level++;
-            m_enemiesKilled = 0;
-            m_enemiesToBoss = 20 + (m_level * 10);
-            m_boss.reset();
-            clearAllEnemies();
-            m_currentState = GameState::PLAYING;
-        }
-        else
-        {
-            // 游戏胜利
-            victory();
-        }
+        // 进入下一关（支持无限关卡）
+        m_level++;
+        m_enemiesKilled = 0;
+        
+        // 获取下一关的配置（LevelConfig会自动处理超过配置的关卡）
+        const LevelData& nextLevelData = m_levelConfig.getLevel(m_level);
+        m_enemiesToBoss = nextLevelData.enemiesToBoss;
+        
+        m_boss.reset();
+        clearAllEnemies();
+        m_currentState = GameState::PLAYING;
+        
+        // 注意：不再有固定的胜利条件，玩家可以无限挑战
+        // 每个关卡的难度会逐渐递增
     }
     
     // 更新玩家子弹
@@ -535,42 +541,52 @@ void Game::updateVictory(sf::Time deltaTime)
 void Game::spawnEnemy()
 {
     int x = m_xDist(m_rng);
-    int typeIndex = m_enemyTypeDist(m_rng);
     
-    // 根据关卡调整敌人生成概率
-    if (m_level == 1)
-    {
-        // 第一关：主要是小陨石和无人机
-        typeIndex = (typeIndex < 3) ? 0 : 3;
-    }
-    else if (m_level == 2)
-    {
-        // 第二关：中型陨石和更多无人机
-        typeIndex = (typeIndex < 2) ? 1 : (typeIndex < 4) ? 3 : 4;
-    }
-    // 第三关：所有类型都有
+    // 使用LevelConfig根据权重选择敌人类型
+    int typeIndex = m_levelConfig.selectEnemyType(m_level);
     
+    // 将LevelConfig的敌人类型索引转换为Enemy::Type
     Enemy::Type enemyType;
     switch (typeIndex)
     {
-        case 0:
+        case LevelConfig::ASTEROID_SMALL:
             enemyType = Enemy::Type::ASTEROID_SMALL;
             break;
-        case 1:
+        case LevelConfig::ASTEROID_MEDIUM:
             enemyType = Enemy::Type::ASTEROID_MEDIUM;
             break;
-        case 2:
+        case LevelConfig::ASTEROID_LARGE:
             enemyType = Enemy::Type::ASTEROID_LARGE;
             break;
-        case 3:
+        case LevelConfig::DRONE:
             enemyType = Enemy::Type::DRONE;
             break;
-        default:
+        case LevelConfig::ADVANCED_DRONE:
             enemyType = Enemy::Type::ADVANCED_DRONE;
+            break;
+        case LevelConfig::SCOUT:
+            enemyType = Enemy::Type::SCOUT;
+            break;
+        case LevelConfig::HEAVY:
+            enemyType = Enemy::Type::HEAVY;
+            break;
+        case LevelConfig::SUICIDE:
+            enemyType = Enemy::Type::SUICIDE;
+            break;
+        default:
+            enemyType = Enemy::Type::ASTEROID_SMALL;
             break;
     }
     
-    m_enemies.push_back(std::make_unique<Enemy>(x, -50.0f, enemyType));
+    auto enemy = std::make_unique<Enemy>(x, -50.0f, enemyType);
+    
+    // 如果是自爆机，设置玩家位置作为目标
+    if (m_player && enemyType == Enemy::Type::SUICIDE)
+    {
+        enemy->setTargetPosition(m_player->getPosition());
+    }
+    
+    m_enemies.push_back(std::move(enemy));
 }
 
 void Game::spawnPowerUp()
@@ -628,7 +644,7 @@ void Game::checkCollisions()
         // 检查与普通敌人的碰撞
         for (auto enemyIt = m_enemies.begin(); enemyIt != m_enemies.end(); )
         {
-            if (checkSpriteCollision((*bulletIt)->getBounds(), (*enemyIt)->getBounds()))
+            if (checkCollision(**bulletIt, **enemyIt))
             {
                 // 敌人受伤
                 (*enemyIt)->takeDamage((*bulletIt)->getDamage());
@@ -659,7 +675,7 @@ void Game::checkCollisions()
         // 检查与Boss的碰撞
         if (!bulletHit && m_boss && !m_boss->isDefeated())
         {
-            if (checkSpriteCollision((*bulletIt)->getBounds(), m_boss->getBounds()))
+            if (checkCollision(**bulletIt, *m_boss))
             {
                 m_boss->takeDamage((*bulletIt)->getDamage());
                 bulletHit = true;
@@ -681,7 +697,7 @@ void Game::checkCollisions()
     {
         for (auto enemyIt = m_enemies.begin(); enemyIt != m_enemies.end(); )
         {
-            if (checkSpriteCollision(m_player->getBounds(), (*enemyIt)->getBounds()))
+            if (checkCollision(*m_player, **enemyIt))
             {
                 // 玩家受伤
                 m_player->decreaseLives();
@@ -701,7 +717,7 @@ void Game::checkCollisions()
     {
         for (auto bulletIt = m_enemyBullets.begin(); bulletIt != m_enemyBullets.end(); )
         {
-            if (checkSpriteCollision(m_player->getBounds(), (*bulletIt)->getBounds()))
+            if (checkCollision(*m_player, **bulletIt))
             {
                 // 玩家受伤
                 m_player->decreaseLives();
@@ -721,7 +737,7 @@ void Game::checkCollisions()
     {
         for (auto powerUpIt = m_powerUps.begin(); powerUpIt != m_powerUps.end(); )
         {
-            if (checkSpriteCollision(m_player->getBounds(), (*powerUpIt)->getBounds()))
+            if (checkCollision(*m_player, **powerUpIt))
             {
                 // 应用能量核心效果
                 switch ((*powerUpIt)->getType())
@@ -761,6 +777,14 @@ void Game::checkCollisions()
 bool Game::checkSpriteCollision(const sf::FloatRect& rect1, const sf::FloatRect& rect2)
 {
     return rect1.intersects(rect2);
+}
+
+bool Game::checkCollision(const ICollidable& obj1, const ICollidable& obj2)
+{
+    return Collision::mixedCollision(
+        obj1.getCollisionBounds(), obj1.isCircular(),
+        obj2.getCollisionBounds(), obj2.isCircular()
+    );
 }
 
 void Game::resetGame()

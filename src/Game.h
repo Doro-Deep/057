@@ -12,6 +12,7 @@
 #include "EnemyBullet.h"
 #include "PowerUp.h"
 #include "Boss.h"
+#include "LevelConfig.h"
 
 // 游戏状态枚举
 enum class GameState
@@ -63,7 +64,9 @@ private:
     // 随机数生成器
     std::mt19937 m_rng;
     std::uniform_int_distribution<int> m_xDist;
-    std::uniform_int_distribution<int> m_enemyTypeDist;
+    
+    // 关卡配置管理器
+    LevelConfig m_levelConfig;
     
     // 字体和文本
     sf::Font m_font;
@@ -96,6 +99,9 @@ private:
     // 碰撞检测
     void checkCollisions();
     bool checkSpriteCollision(const sf::FloatRect& rect1, const sf::FloatRect& rect2);
+    
+    // 新版碰撞检测（使用ICollidable接口）
+    bool checkCollision(const ICollidable& obj1, const ICollidable& obj2);
     
     // 游戏状态管理
     void resetGame();
